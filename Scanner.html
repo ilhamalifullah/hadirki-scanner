@@ -24,12 +24,13 @@
     <button id="startBtn" type="button">Mulai Kamera</button>
     <button id="stopBtn" class="secondary" type="button">Tutup Kamera</button>
   </div>
-  <div id="status" class="status">Siap. Tekan Mulai Kamera untuk memberikan izin akses kamera.</div>
+  <div id="status" class="status">Menyiapkan kamera otomatis...</div>
 </div></div>
 <script>
 (function(){
   const params=new URLSearchParams(location.search);
   const nonce=params.get('nonce')||'';
+  const autoStart=params.get('autostart')!=='0';
   const video=document.getElementById('video');
   const statusBox=document.getElementById('status');
   const startBtn=document.getElementById('startBtn');
@@ -41,16 +42,20 @@
   function status(message,type){statusBox.textContent=message;statusBox.className='status'+(type?' '+type:'');}
   function stop(){if(frameId)cancelAnimationFrame(frameId);frameId=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;startBtn.disabled=false;status('Kamera ditutup.');}
   async function start(){
-    if(!nonce){status('Token koneksi tidak ditemukan. Tutup jendela ini dan buka scanner dari Hadirki\'.','error');return;}
+    if(stream||busy)return;
+    if(!nonce){status('Token koneksi tidak ditemukan. Tutup jendela ini dan buka scanner dari Hadirki'.','error');return;}
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){status('Browser tidak mendukung akses kamera atau halaman belum menggunakan HTTPS.','error');return;}
+    startBtn.disabled=true;
+    status('Membuka kamera...');
     try{
       stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
-      video.srcObject=stream;await video.play();startBtn.disabled=true;
+      video.srcObject=stream;await video.play();
       if('BarcodeDetector' in window){try{detector=new BarcodeDetector({formats:['code_128','code_39','ean_13','ean_8','upc_a','upc_e','qr_code']});}catch(e){detector=null;}}
       status('Kamera aktif. Arahkan barcode/QR ke kamera.');scanLoop();
     }catch(err){
+      startBtn.disabled=false;
       let msg='Gagal membuka kamera: '+(err.message||err);
-      if(err.name==='NotAllowedError'||err.name==='PermissionDeniedError')msg='Izin kamera ditolak. Izinkan kamera untuk domain scanner ini melalui pengaturan Chrome.';
+      if(err.name==='NotAllowedError'||err.name==='PermissionDeniedError')msg='Izin kamera ditolak. Izinkan kamera untuk domain scanner ini melalui pengaturan browser, lalu klik Mulai Kamera.';
       else if(err.name==='NotFoundError')msg='Kamera tidak ditemukan pada perangkat.';
       else if(err.name==='NotReadableError')msg='Kamera sedang digunakan aplikasi lain.';
       status(msg,'error');
@@ -75,6 +80,13 @@
   }
   startBtn.addEventListener('click',start);stopBtn.addEventListener('click',stop);
   window.addEventListener('beforeunload',stop);
+  if(autoStart){
+    if(document.readyState==='loading'){
+      document.addEventListener('DOMContentLoaded',()=>setTimeout(start,80),{once:true});
+    }else{
+      setTimeout(start,80);
+    }
+  }
 })();
 </script>
 </body>
